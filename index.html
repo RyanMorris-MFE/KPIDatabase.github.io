@@ -75,7 +75,13 @@ thead th.first .tick{margin-right:8px}
 /* quick compare */
 .qc-head{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-bottom:14px}
 .qc-head .note{color:var(--mut);font-size:12px;flex:1;min-width:240px}
-.qc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+/* 5 charts: 3 across then 2 wider ones on wide screens, 2 across on medium, 1 on phones */
+.qc-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.qc-grid>.qc-card{grid-column:span 2}.qc-grid>.qc-card:nth-child(n+4){grid-column:span 3}
+@media(max-width:1180px){.qc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.qc-grid>.qc-card,.qc-grid>.qc-card:nth-child(n+4){grid-column:span 1}.qc-grid>.qc-card:nth-child(5){grid-column:span 2}}
+@media(max-width:720px){.qc-grid{grid-template-columns:minmax(0,1fr)}.qc-grid>.qc-card:nth-child(5){grid-column:span 1}}
+.qc-laps{margin-top:14px;padding-bottom:12px}
+.qc-laps .qc-leg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:10px 28px}
 .qc-card{background:var(--card2);border:1px solid var(--line);border-top:3px solid var(--g);padding:12px 12px 4px;min-width:0}
 .qc-card h3{margin:0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
 .qc-card .sub{color:var(--mut);font-size:11px;margin:2px 0 4px}
@@ -314,8 +320,9 @@ function renderChart(){
 }
 // ---------- quick compare (ticked laps, start of push, front vs rear)
 const lapName=r=>`${r.driver} · ${pretty(r.event)} · ${r.run}${r.sequence?' '+r.sequence:''}`;
-function qcCard(m,laps,ref){
-  const W=440,H=250,M={l:52,r:8,t:24,b:36},axes=[['F','Front'],['R','Rear']];
+function qcCard(m,laps,ref,wide){
+  // Wide cards (second row) get a bigger drawing area rather than scaled-up text.
+  const W=wide?660:440,H=wide?300:250,M={l:52,r:8,t:24,b:36},axes=[['F','Front'],['R','Rear']];
   const vals={F:laps.map(r=>qv(r,m,'F')),R:laps.map(r=>qv(r,m,'R'))},all=[...vals.F,...vals.R].map(o=>o.v).filter(v=>v!=null);
   const head=`<h3>${esc(m.t)} <span class="mut">[${esc(m.u)}]</span></h3><div class="sub">${esc(m.s)}</div>`;
   if(!all.length)return `<div class="qc-card" style="--g:${m.c}">${head}<div class="empty" style="padding:40px 10px">Not logged for these laps</div></div>`;
@@ -351,10 +358,10 @@ function renderQC(){
   if(!laps.length){box.innerHTML=`<div class="empty">No laps ticked yet.<br><br>Click lap rows in the KPI Summary table to tick them; they appear here side by side.<br><br><button class="btn" id="qgo">Go to KPI Summary</button></div>`;$('#qgo').onclick=()=>showTab('p1');return}
   let ref=laps.findIndex(r=>lapKey(r)===st.qcRef);if(ref<0)ref=0;
   const ctl=`<div class="qc-head"><div class="f">Bar labels<select id="qlab"><option value="val">Values</option><option value="delta">Δ vs reference lap</option><option value="none">None</option></select></div><label class="chk"><input type="checkbox" id="qzero" ${st.qcZero?'checked':''}>Axis from zero</label><div class="note">${st.qcZero?'Bars start at zero, so heights are proportional.':'Axes are zoomed to the data to show small differences — read the values, not bar heights (⫽ marks a cut axis).'} Front/rear values are axle means, except tyre energy (L + R total).</div></div>`;
-  const leg=`<div class="qc-card" style="--g:var(--red)"><h3>Laps <span class="mut">[${laps.length}]</span></h3><div class="sub">Δ labels compare against the REF lap · × unticks</div><div class="qc-leg">${laps.map((r,i)=>`<span><i style="background:${PAL[i%PAL.length]}"></i><span class="nm">${esc(lapName(r))}<span class="mut">${typeof r.lap_time_s==='number'?fmt(r.lap_time_s,3)+' s':''}${typeof r.delta_to_fastest==='number'?' · +'+fmt(r.delta_to_fastest,3)+' to fastest':''}</span></span>${i===ref?'<span class="pill">REF</span>':`<button class="btn ghost rb" data-ref="${esc(lapKey(r))}">Set ref</button>`}<button class="x" title="Untick this lap" data-un="${esc(lapKey(r))}">×</button></span>`).join('')}</div></div>`;
+  const leg=`<div class="qc-card qc-laps" style="--g:var(--red)"><h3>Laps <span class="mut">[${laps.length}]</span></h3><div class="sub">Δ labels compare against the REF lap · × unticks</div><div class="qc-leg">${laps.map((r,i)=>`<span><i style="background:${PAL[i%PAL.length]}"></i><span class="nm">${esc(lapName(r))}<span class="mut">${typeof r.lap_time_s==='number'?fmt(r.lap_time_s,3)+' s':''}${typeof r.delta_to_fastest==='number'?' · +'+fmt(r.delta_to_fastest,3)+' to fastest':''}</span></span>${i===ref?'<span class="pill">REF</span>':`<button class="btn ghost rb" data-ref="${esc(lapKey(r))}">Set ref</button>`}<button class="x" title="Untick this lap" data-un="${esc(lapKey(r))}">×</button></span>`).join('')}</div></div>`;
   const heads=QC.flatMap(m=>[['F','Front'],['R','Rear']].map(([a,n])=>`<th style="--g:${m.c}">${esc(m.t)} ${n}<br><span class="mut">${esc(m.u)}</span></th>`)).join('');
   const rows=laps.map((r,i)=>`<tr><td class="first"><i style="display:inline-block;width:10px;height:10px;margin-right:8px;background:${PAL[i%PAL.length]}"></i>${esc(lapName(r))}</td>`+QC.flatMap(m=>['F','R'].map(a=>{const o=qv(r,m,a);return `<td${o.note?` title="${esc(o.note)}"`:''}>${o.v==null?'<span class="mut">–</span>':fmt(o.v,m.d)+(o.note?'*':'')}</td>`})).join('')+'</tr>').join('');
-  box.innerHTML=ctl+`<div class="qc-grid">${QC.map(m=>qcCard(m,laps,ref)).join('')}${leg}</div><div class="wrap qc-tbl"><table><thead><tr><th class="first">Lap (start of push)</th>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.innerHTML=ctl+`<div class="qc-grid">${QC.map((m,i)=>qcCard(m,laps,ref,i>=3)).join('')}</div><div class="wrap qc-tbl"><table><thead><tr><th class="first">Lap (start of push)</th>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`+leg;
   $('#qlab').value=st.qcLab;
   $('#qlab').onchange=e=>{st.qcLab=e.target.value;renderQC()};
   $('#qzero').onchange=e=>{st.qcZero=e.target.checked;renderQC()};
